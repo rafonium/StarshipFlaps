@@ -154,11 +154,22 @@ namespace StarshipFlaps
 
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "#LOC_StarshipFlaps_paw_trim", guiFormat = "F0", guiUnits = "\u00B0", groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
         [UI_FloatRange(minValue = 5f, maxValue = 80f, stepIncrement = 1f, scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
-        public float skydiverTrim = 45f;
+        public float skydiverTrim = 40f;
 
         [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "#LOC_StarshipFlaps_paw_authority", guiFormat = "F0", guiUnits = "\u00B0", groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
         [UI_FloatRange(minValue = 0f, maxValue = 45f, stepIncrement = 1f, scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
-        public float controlAuthority = 40f;
+        public float controlAuthority = 42f;
+
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "#LOC_StarshipFlaps_paw_strength", guiFormat = "F2", guiUnits = "x", groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
+        [UI_FloatRange(minValue = 0.50f, maxValue = 2.50f, stepIncrement = 0.05f, scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
+        public float aeroStrength = 1.00f;
+
+        [KSPField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "#LOC_StarshipFlaps_paw_gnc", groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
+        [UI_Toggle(enabledText = "Auto (MJ2/TRJ)", disabledText = "Manual / SAS", scene = UI_Scene.All, affectSymCounterparts = UI_Scene.All)]
+        public bool enablePrecisionGnc = true;
+
+        [KSPField(guiActive = true, guiActiveEditor = false, guiName = "#LOC_StarshipFlaps_paw_gncStatus", groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
+        public string gncStatus = "Standby";
 
         [KSPAxisField(isPersistant = true, guiActive = true, guiActiveEditor = true, guiName = "#LOC_StarshipFlaps_paw_manualAngle", guiFormat = "F0", guiUnits = "\u00B0",
             minValue = 0f, maxValue = 88f, incrementalSpeed = 35f, axisMode = KSPAxisMode.Incremental, groupName = "StarshipFlaps", groupDisplayName = "#LOC_StarshipFlaps_ui_group")]
@@ -232,6 +243,10 @@ namespace StarshipFlaps
 
         private ArrowPointer _liftArrow;
         private ArrowPointer _dragArrow;
+        private StarshipFlapGnc _cachedGnc;
+        private Vessel _cachedGncVessel;
+        private string _lastGncSrc;
+        private int _lastGncTrimHalfDeg = int.MinValue;
 
         private MaterialPropertyBlock _mpb;
 
@@ -522,11 +537,13 @@ namespace StarshipFlaps
 
             float dt = TimeWarp.fixedDeltaTime;
             float liveScale = GetLiveLinearScale();
-            float effectiveLiftCoeff = _activeFlapArea * liveScale * liveScale * AreaToLiftCoeff;
+            float effectiveAreaM2 = _activeFlapArea * liveScale * liveScale;
 
             // 1. Dynamic pressure & local airflow velocity
-            double qLift = 0.0;
-            double qDrag = 0.0;
+            // FAR / FARRedux zeroes part.dynamicPressurekPa via ModularFlightIntegratorRegisterer and
+            // stores flight Q in vessel.dynamicPressurekPa -> fall back seamlessly for 100% FAR compatibility!
+            double qLiftKpa = 0.0;
+            double qDragKpa = 0.0;
             Vector3 nVel = Vector3.zero;
             float mach = 0f;
             bool hasAero = false;
@@ -535,10 +552,11 @@ namespace StarshipFlaps
             {
                 double sub = part.submergedPortion;
                 double air = 1.0 - sub;
-                qLift = (part.dynamicPressurekPa * air + part.submergedDynamicPressurekPa * sub * part.submergedLiftScalar) * 1000.0;
-                qDrag = (part.dynamicPressurekPa * air + part.submergedDynamicPressurekPa * sub * part.submergedDragScalar) * 1000.0;
+                double airQ = part.dynamicPressurekPa > 1e-6 ? part.dynamicPressurekPa : vessel.dynamicPressurekPa;
+                qLiftKpa = airQ * air + part.submergedDynamicPressurekPa * sub * part.submergedLiftScalar;
+                qDragKpa = airQ * air + part.submergedDynamicPressurekPa * sub * part.submergedDragScalar;
 
-                if (qLift > 1e-4 || qDrag > 1e-4)
+                if (qLiftKpa > 1e-5 || qDragKpa > 1e-5)
                 {
                     Vector3 copAtCurrent = GetBladeCopWorld(currentFoldAngle, liveScale);
                     Vector3 pointVel = part.Rigidbody.GetPointVelocity(copAtCurrent) + Krakensbane.GetFrameVelocityV3f();
@@ -546,7 +564,7 @@ namespace StarshipFlaps
                     if (speedSq > 1e-4f)
                     {
                         nVel = pointVel * (1f / Mathf.Sqrt(speedSq));
-                        mach = (float)part.machNumber;
+                        mach = (float)(part.machNumber > 1e-5 ? part.machNumber : vessel.mach);
                         hasAero = true;
                     }
                 }
@@ -554,10 +572,13 @@ namespace StarshipFlaps
 
             // 2. Compute target fold angle & update ITorqueProvider authority
             float targetFold = ComputeTargetFoldAndPotentialTorque(
-                hasAero, nVel, qLift, qDrag, mach, effectiveLiftCoeff, liveScale);
+                hasAero, nVel, qLiftKpa, qDragKpa, mach, effectiveAreaM2, liveScale);
 
-            // 3. Slew actuator smoothly with optional ElectricCharge consumption
-            float maxStep = actuatorSpeed * dt;
+            // 3. Slew actuator smoothly (crisp 75+ deg/s active Skydiver/Flip response for SAS/SmartASS)
+            float activeSlew = (flightMode == ModeSkydiver || flightMode == ModeFlip)
+                ? Mathf.Max(actuatorSpeed, 78f)
+                : actuatorSpeed;
+            float maxStep = activeSlew * dt;
             float deltaReq = targetFold - currentFoldAngle;
             if (Mathf.Abs(deltaReq) > 1e-3f)
             {
@@ -585,7 +606,7 @@ namespace StarshipFlaps
             if (hasAero)
             {
                 EvaluateAeroForces(
-                    currentFoldAngle, nVel, qLift, qDrag, mach, effectiveLiftCoeff, liveScale,
+                    currentFoldAngle, nVel, qLiftKpa, qDragKpa, mach, effectiveAreaM2, liveScale,
                     out _lastLiftForce, out _lastDragForce, out _lastCopWorld, out float windwardDot);
 
                 if (_lastLiftForce.sqrMagnitude > 1e-8f)
@@ -639,10 +660,10 @@ namespace StarshipFlaps
         private float ComputeTargetFoldAndPotentialTorque(
             bool hasAero,
             Vector3 nVel,
-            double qLift,
-            double qDrag,
+            double qLiftKpa,
+            double qDragKpa,
             float mach,
-            float effectiveLiftCoeff,
+            float effectiveAreaM2,
             float liveScale)
         {
             _cachedPotentialTorquePos = Vector3.zero;
@@ -680,8 +701,8 @@ namespace StarshipFlaps
                 Vector3 copMid = GetBladeCopWorld(skydiverTrim, liveScale);
                 float longOffset = Vector3.Dot(copMid - com, refT.up);
                 flipForward = Mathf.Abs(longOffset) > 0.25f ? (longOffset > 0f) : isForwardFlap;
-                baseTrim = flipForward ? Mathf.Max(minFoldAngle, maxFoldAngle - 3f) : Mathf.Min(maxFoldAngle, minFoldAngle + 5f);
-                auth = Mathf.Min(controlAuthority, 25f);
+                baseTrim = flipForward ? Mathf.Max(minFoldAngle, maxFoldAngle - 3f) : Mathf.Min(maxFoldAngle, minFoldAngle + 3f);
+                auth = Mathf.Min(controlAuthority, 28f);
             }
             else
             {
@@ -701,24 +722,24 @@ namespace StarshipFlaps
             // strictly for visual control check so WASD/SAS deflects flaps intuitively without adding any
             // false ITorqueProvider authority.
             Vector3 evalVel = hasAero ? nVel : GetWindwardWorld();
-            double evalQLift = hasAero ? qLift : 1000.0;
-            double evalQDrag = hasAero ? qDrag : 1000.0;
+            double evalQLift = hasAero ? qLiftKpa : 1.0;
+            double evalQDrag = hasAero ? qDragKpa : 1.0;
             float evalMach = hasAero ? mach : 0.3f;
 
             // Evaluate exact aerodynamic torque vector at baseTrim, full-fold (thetaMax), and full-extend (thetaMin)
-            EvaluateAeroForces(baseTrim, evalVel, evalQLift, evalQDrag, evalMach, effectiveLiftCoeff, liveScale,
+            EvaluateAeroForces(baseTrim, evalVel, evalQLift, evalQDrag, evalMach, effectiveAreaM2, liveScale,
                 out Vector3 lMid, out Vector3 dMid, out Vector3 copMidW, out _);
             Vector3 tauMidRef = invRefRot * Vector3.Cross(copMidW - com, lMid + dMid);
 
-            EvaluateAeroForces(thetaMax, evalVel, evalQLift, evalQDrag, evalMach, effectiveLiftCoeff, liveScale,
+            EvaluateAeroForces(thetaMax, evalVel, evalQLift, evalQDrag, evalMach, effectiveAreaM2, liveScale,
                 out Vector3 lFold, out Vector3 dFold, out Vector3 copFoldW, out _);
             Vector3 tauFoldDelta = (invRefRot * Vector3.Cross(copFoldW - com, lFold + dFold)) - tauMidRef;
 
-            EvaluateAeroForces(thetaMin, evalVel, evalQLift, evalQDrag, evalMach, effectiveLiftCoeff, liveScale,
+            EvaluateAeroForces(thetaMin, evalVel, evalQLift, evalQDrag, evalMach, effectiveAreaM2, liveScale,
                 out Vector3 lExt, out Vector3 dExt, out Vector3 copExtW, out _);
             Vector3 tauExtDelta = (invRefRot * Vector3.Cross(copExtW - com, lExt + dExt)) - tauMidRef;
 
-            // Report realistic physical torque capacity to Stock SAS and MechJeb2 (only when real aero exists!)
+            // Report realistic physical torque capacity to Stock SAS, MechJeb2, and StarshipFlapGnc (only when real aero exists!)
             if (hasAero && flightMode == ModeSkydiver)
             {
                 // KSP ReferenceTransform convention (verified from ModuleReactionWheel):
@@ -740,6 +761,25 @@ namespace StarshipFlaps
                     _cachedPotentialTorquePos.z = Mathf.Max(0f, Mathf.Max(-tauFoldDelta.z, -tauExtDelta.z)) * k;
                     _cachedPotentialTorqueNeg.z = Mathf.Max(0f, Mathf.Max(tauFoldDelta.z, tauExtDelta.z)) * k;
                 }
+
+                // Report raw RefT positive/negative torque bounds to vessel-wide StarshipFlapGnc for Q-scheduled normalization
+                if (_cachedGncVessel != vessel)
+                {
+                    _cachedGncVessel = vessel;
+                    _cachedGnc = vessel.FindVesselModuleImplementing<StarshipFlapGnc>();
+                }
+                if (_cachedGnc != null)
+                {
+                    Vector3 refPos = new Vector3(
+                        enablePitch ? Mathf.Max(0f, Mathf.Max(tauFoldDelta.x, tauExtDelta.x)) : 0f,
+                        enableRoll  ? Mathf.Max(0f, Mathf.Max(tauFoldDelta.y, tauExtDelta.y)) : 0f,
+                        enableYaw   ? Mathf.Max(0f, Mathf.Max(tauFoldDelta.z, tauExtDelta.z)) : 0f);
+                    Vector3 refNeg = new Vector3(
+                        enablePitch ? Mathf.Max(0f, Mathf.Max(-tauFoldDelta.x, -tauExtDelta.x)) : 0f,
+                        enableRoll  ? Mathf.Max(0f, Mathf.Max(-tauFoldDelta.y, -tauExtDelta.y)) : 0f,
+                        enableYaw   ? Mathf.Max(0f, Mathf.Max(-tauFoldDelta.z, -tauExtDelta.z)) : 0f);
+                    _cachedGnc.ReportFlapTorqueCapacity(refPos, refNeg);
+                }
             }
 
             // Read Stock SAS / MechJeb2 / Manual pilot control state
@@ -753,10 +793,51 @@ namespace StarshipFlaps
             float reqY = -cmdRoll;
             float reqZ = -cmdYaw;
 
-            // Two-branch normalized allocation per axis:
-            // - For Pitch & Roll, folding and extending produce opposite torque signs -> full symmetric push-pull.
-            // - For Yaw at ~45 deg skydiver trim, folding toward 85 deg drops lateral force strongly (true
-            //   Starship diagonal X-mixing!) while the opposite diagonal pair holds near peak lateral force.
+            // Closed-Loop Precision Flap GNC (MechJeb2 Autopilot & VectorHUD TRJ GUID direct attitude + auto-trim!)
+            bool gncUsed = false;
+            if (enablePrecisionGnc && flightMode == ModeSkydiver)
+            {
+                if (_cachedGncVessel != vessel)
+                {
+                    _cachedGncVessel = vessel;
+                    _cachedGnc = vessel.FindVesselModuleImplementing<StarshipFlapGnc>();
+                }
+                if (_cachedGnc != null && _cachedGnc.TryGetGncDemand(hasAero, qDragKpa, out Vector3 gncCmd, out Vector3 gncMask, out float trimBias))
+                {
+                    if (enablePitch && gncMask.x > 0.5f) { reqX = gncCmd.x; gncUsed = true; }
+                    if (enableRoll  && gncMask.y > 0.5f) { reqY = gncCmd.y; gncUsed = true; }
+                    if (enableYaw   && gncMask.z > 0.5f) { reqZ = gncCmd.z; gncUsed = true; }
+                    if (gncUsed)
+                    {
+                        string src = _cachedGnc.ActiveSourceName;
+                        int halfDeg = Mathf.RoundToInt(trimBias * auth * 2f);
+                        if (src != _lastGncSrc || halfDeg != _lastGncTrimHalfDeg)
+                        {
+                            _lastGncSrc = src;
+                            _lastGncTrimHalfDeg = halfDeg;
+                            gncStatus = $"{src} (Trim {halfDeg * 0.5f:+0.0;-0.0;0.0}°)";
+                        }
+                    }
+                    else if (_lastGncSrc != "OVR")
+                    {
+                        _lastGncSrc = "OVR";
+                        gncStatus = "Manual Override";
+                    }
+                }
+                else if (_lastGncSrc != "MAN")
+                {
+                    _lastGncSrc = "MAN";
+                    gncStatus = "Manual / SAS";
+                }
+            }
+            else if (_lastGncSrc != "OFF")
+            {
+                _lastGncSrc = "OFF";
+                gncStatus = flightMode == ModeSkydiver ? "Manual / SAS" : "Inactive";
+            }
+
+            // Fixed full-authority two-branch mixer: each branch (fold or extend) drives 0..100% of its own
+            // physical travel proportional to pilot/GNC demand instead of being throttled by |tauExt|/|tauFold|!
             float foldCommand = 0f;
             foldCommand += ComputeAxisFoldCommand(reqX, tauFoldDelta.x, tauExtDelta.x);
             foldCommand += ComputeAxisFoldCommand(reqY, tauFoldDelta.y, tauExtDelta.y);
@@ -779,22 +860,26 @@ namespace StarshipFlaps
             }
 
             float maxMag = Mathf.Max(Mathf.Abs(tauFoldAxis), Mathf.Abs(tauExtAxis));
-            if (maxMag < 1e-3f)
+            if (maxMag < 1e-4f)
             {
                 return 0f;
             }
 
-            // Positive alignment means that branch moves the vessel in the commanded direction.
-            float alignFold = (desiredTorqueAxis * tauFoldAxis) / maxMag;
-            float alignExt = (desiredTorqueAxis * tauExtAxis) / maxMag;
+            // Check torque alignment of each branch without penalizing the weaker branch's deflection!
+            float dotFold = desiredTorqueAxis * tauFoldAxis;
+            float dotExt = desiredTorqueAxis * tauExtAxis;
+            float minUseful = maxMag * 0.02f * absCmd;
 
-            if (alignFold > 0.05f && alignFold >= alignExt)
+            bool foldValid = dotFold > minUseful;
+            bool extValid = dotExt > minUseful;
+
+            if (foldValid && (!extValid || dotFold >= dotExt))
             {
-                return Mathf.Clamp01(alignFold);
+                return Mathf.Clamp01(absCmd);
             }
-            if (alignExt > 0.05f && alignExt > alignFold)
+            if (extValid)
             {
-                return -Mathf.Clamp01(alignExt);
+                return -Mathf.Clamp01(absCmd);
             }
             return 0f;
         }
@@ -806,16 +891,29 @@ namespace StarshipFlaps
         }
 
         // =========================================================================
-        // Stock-Compatible 0..90 deg Aerodynamic Force Model & ILiftProvider
+        // Monotonic Newtonian + Flat-Plate 0..90 deg Aerodynamic Model & ILiftProvider
         // =========================================================================
+
+        /// <summary>
+        /// Smooth physical flat-plate normal-force coefficient across Mach regimes:
+        /// Subsonic flat-plate (1.28) -> Transonic shock peak (1.65) -> Modified Newtonian hypersonic (1.84).
+        /// </summary>
+        public static float EvaluateNormalCoeff(float mach)
+        {
+            if (mach <= 0.60f) return 1.28f;
+            if (mach <= 1.15f) return 1.28f + 0.37f * ((mach - 0.60f) / 0.55f);
+            if (mach <= 3.00f) return 1.65f + 0.13f * ((mach - 1.15f) / 1.85f);
+            if (mach <= 10.0f) return 1.78f + 0.06f * ((mach - 3.00f) / 7.00f);
+            return 1.84f;
+        }
 
         private void EvaluateAeroForces(
             float foldDeg,
             Vector3 nVel,
-            double qLift,
-            double qDrag,
+            double qLiftKpa,
+            double qDragKpa,
             float mach,
-            float effectiveLiftCoeff,
+            float effectiveAreaM2,
             float liveScale,
             out Vector3 liftVec,
             out Vector3 dragVec,
@@ -832,14 +930,44 @@ namespace StarshipFlaps
 
             windwardDot = Vector3.Dot(nVel, normalWorld);
             float absDot = Mathf.Abs(windwardDot);
+            float signDot = windwardDot >= 0f ? 1f : -1f;
+            float strength = Mathf.Clamp(aeroStrength, 0.25f, 3.0f);
 
-            float cl = Mathf.Sign(windwardDot) * s_liftCurve.Evaluate(absDot) * s_liftMachCurve.Evaluate(mach) * effectiveLiftCoeff * liftMultiplier;
-            float liftMag = (float)(qLift * (double)(PhysicsGlobals.LiftMultiplier * cl));
-            liftVec = (!float.IsNaN(liftMag) && liftMag != 0f) ? (-normalWorld * liftMag) : Vector3.zero;
+            // Strictly monotonic Newtonian + Flat-Plate normal pressure force (kN):
+            //   F_n = q_kPa * A_m2 * Cn(Mach) * sin(theta)^p(Mach) * dragMultiplier * aeroStrength
+            //   where p blends smoothly from 1.35 (subsonic separated wake) to 2.00 (Modified Newtonian sin^2).
+            // Maximum at fold=0 deg (flat into airflow), smooth monotonic decay to 0 at fold=90 deg (feathered)!
+            float cn = EvaluateNormalCoeff(mach);
+            float pExp = Mathf.Lerp(1.35f, 2.00f, Mathf.Clamp01((mach - 0.80f) / 2.20f));
+            float sinPow = absDot > 1e-5f ? Mathf.Pow(absDot, pExp) : 0f;
 
-            float cd = s_dragCurve.Evaluate(absDot) * s_dragMachCurve.Evaluate(mach) * effectiveLiftCoeff * dragMultiplier;
-            float dragMag = (float)(qDrag * (double)(PhysicsGlobals.LiftDragMultiplier * cd));
-            dragVec = (!float.IsNaN(dragMag) && dragMag != 0f) ? (-nVel * dragMag) : Vector3.zero;
+            // Pressure normal force vector (kN), automatically yielding both Newtonian drag & glide/yaw lift!
+            float qEffKpa = (float)(0.5 * (qLiftKpa + qDragKpa));
+            float normalMagKN = qEffKpa * effectiveAreaM2 * cn * sinPow * dragMultiplier * strength;
+            Vector3 fNormal = -normalWorld * (signDot * normalMagKN);
+
+            // Tangential skin friction & edge drag (kN)
+            float skinDragKN = (float)qDragKpa * effectiveAreaM2 * 0.025f * dragMultiplier * strength;
+            Vector3 fTotal = fNormal - nVel * skinDragKN;
+
+            // Gentle attached-flow circulation lift at low AoA (<33 deg) & subsonic/transonic speeds only
+            // (strictly perpendicular to nVel; fades out completely at belly-flop AoA so monotonicity stays pure!)
+            if (absDot > 1e-4f && absDot < 0.55f && mach < 2.0f)
+            {
+                float subFactor = 1f - Mathf.Clamp01((mach - 0.60f) / 1.40f);
+                float aoaFade = 1f - (absDot / 0.55f);
+                float attachedKN = (float)qLiftKpa * effectiveAreaM2 * 0.55f * subFactor * aoaFade * absDot * liftMultiplier * strength;
+                Vector3 perpDir = Vector3.ProjectOnPlane(-normalWorld * signDot, nVel);
+                if (perpDir.sqrMagnitude > 1e-6f)
+                    fTotal += perpDir.normalized * attachedKN;
+            }
+
+            // Orthogonal decomposition into Drag (along -nVel) and Lift (perpendicular to nVel) for telemetry & F12 arrows
+            float dragProj = Vector3.Dot(fTotal, -nVel);
+            dragVec = (!float.IsNaN(dragProj) && dragProj > 0f) ? (-nVel * dragProj) : Vector3.zero;
+            liftVec = fTotal - dragVec;
+            if (float.IsNaN(liftVec.x) || float.IsNaN(liftVec.y) || float.IsNaN(liftVec.z))
+                liftVec = Vector3.zero;
         }
 
         public void OnCenterOfLiftQuery(CenterOfLiftQuery qry)
@@ -861,15 +989,15 @@ namespace StarshipFlaps
             }
 
             float mach = (float)(velMag / speedOfSound);
-            double q = 0.5 * qry.refAirDensity * (double)(velMag * velMag);
+            double qKpa = 0.5 * qry.refAirDensity * (double)(velMag * velMag) * 0.001;
             float liveScale = GetLiveLinearScale();
-            float effectiveLiftCoeff = _activeFlapArea * liveScale * liveScale * AreaToLiftCoeff;
+            float effectiveAreaM2 = _activeFlapArea * liveScale * liveScale;
             float queryAngle = HighLogic.LoadedSceneIsEditor
                 ? Mathf.Clamp(editorPreviewFold, minFoldAngle, maxFoldAngle)
                 : currentFoldAngle;
 
             EvaluateAeroForces(
-                queryAngle, qry.refVector / velMag, q, q, mach, effectiveLiftCoeff, liveScale,
+                queryAngle, qry.refVector / velMag, qKpa, qKpa, mach, effectiveAreaM2, liveScale,
                 out Vector3 liftVec, out _, out Vector3 copWorld, out float dot);
 
             qry.pos = copWorld;
@@ -1020,23 +1148,23 @@ namespace StarshipFlaps
                 return;
             }
 
-            // Authored 5.0m reference planform areas & blade-local CoP offsets scaled by basePartScale
+            // Calibrated 5.0m reference planform areas (scales by basePartScale^2: 9.0m RSS = ~16.2 m^2 Fwd / ~31.1 m^2 Aft)
             float s = basePartScale > 1e-4f ? basePartScale : 1f;
             float s2 = s * s;
 
             if (isForwardFlap)
             {
-                RegisterShapeSlot("Blade_Block1", 3.85f * s2, new Vector3(-0.66f * s, -0.10f * s, 0f));
-                RegisterShapeSlot("Blade_Block2", 2.75f * s2, new Vector3(-0.54f * s, -0.08f * s, 0f));
-                RegisterShapeSlot("Blade_Shuttle", 3.40f * s2, new Vector3(-0.62f * s, -0.12f * s, 0f));
-                RegisterShapeSlot("Blade_Heavy", 5.10f * s2, new Vector3(-0.82f * s, -0.05f * s, 0f));
+                RegisterShapeSlot("Blade_Block1", 5.00f * s2, new Vector3(-0.66f * s, -0.10f * s, 0f));
+                RegisterShapeSlot("Blade_Block2", 3.85f * s2, new Vector3(-0.54f * s, -0.08f * s, 0f));
+                RegisterShapeSlot("Blade_Shuttle", 4.50f * s2, new Vector3(-0.62f * s, -0.12f * s, 0f));
+                RegisterShapeSlot("Blade_Heavy", 6.40f * s2, new Vector3(-0.82f * s, -0.05f * s, 0f));
             }
             else
             {
-                RegisterShapeSlot("Blade_Block1", 7.40f * s2, new Vector3(-1.02f * s, -0.15f * s, 0f));
-                RegisterShapeSlot("Blade_Block2", 6.35f * s2, new Vector3(-0.92f * s, -0.14f * s, 0f));
-                RegisterShapeSlot("Blade_Shuttle", 8.10f * s2, new Vector3(-1.08f * s, -0.18f * s, 0f));
-                RegisterShapeSlot("Blade_Heavy", 9.80f * s2, new Vector3(-1.26f * s, -0.08f * s, 0f));
+                RegisterShapeSlot("Blade_Block1", 9.60f * s2, new Vector3(-1.02f * s, -0.15f * s, 0f));
+                RegisterShapeSlot("Blade_Block2", 8.40f * s2, new Vector3(-0.92f * s, -0.14f * s, 0f));
+                RegisterShapeSlot("Blade_Shuttle", 10.40f * s2, new Vector3(-1.08f * s, -0.18f * s, 0f));
+                RegisterShapeSlot("Blade_Heavy", 12.60f * s2, new Vector3(-1.26f * s, -0.08f * s, 0f));
             }
         }
 
