@@ -105,7 +105,7 @@ namespace StarshipFlaps
         [KSPField]
         public float basePartScale = 1.0f;
 
-        // Per-shape aerodynamic profiles (Block1 / Block2 / Shuttle / Heavy) read from active Blade_* transform.
+        // Per-shape aerodynamic profiles read from active Blade_* transform.
         // Keeping shape specs here instead of a second B9 MODULE{DATA} prevents B9PartSwitch Deactivate()
         // from resetting flapFinish thermal DATA when switching flapShape!
         private struct ShapeSlot
@@ -115,7 +115,7 @@ namespace StarshipFlaps
             public Vector3 BladeCopLocal;
         }
 
-        private readonly List<ShapeSlot> _shapeSlots = new List<ShapeSlot>(4);
+        private readonly List<ShapeSlot> _shapeSlots = new List<ShapeSlot>(8);
         private int _activeShapeIndex = -1;
         private float _activeFlapArea = 7.40f;
         private Vector3 _activeBladeCopLocal = new Vector3(-1.05f, 0.0f, 0.0f);
@@ -262,9 +262,9 @@ namespace StarshipFlaps
             public Vector3 OriginalCenter;
         }
 
-        private readonly List<MeshSlot> _meshSlots = new List<MeshSlot>(8);
-        private readonly List<ColliderSlot> _colliderSlots = new List<ColliderSlot>(8);
-        private readonly List<Renderer> _renderers = new List<Renderer>(8);
+        private readonly List<MeshSlot> _meshSlots = new List<MeshSlot>(16);
+        private readonly List<ColliderSlot> _colliderSlots = new List<ColliderSlot>(16);
+        private readonly List<Renderer> _renderers = new List<Renderer>(16);
 
         // ILiftProvider
         public bool DisableBodyLift => true;
@@ -1154,17 +1154,22 @@ namespace StarshipFlaps
 
             if (isForwardFlap)
             {
-                RegisterShapeSlot("Blade_Block1", 5.00f * s2, new Vector3(-0.66f * s, -0.10f * s, 0f));
-                RegisterShapeSlot("Blade_Block2", 3.85f * s2, new Vector3(-0.54f * s, -0.08f * s, 0f));
-                RegisterShapeSlot("Blade_Shuttle", 4.50f * s2, new Vector3(-0.62f * s, -0.12f * s, 0f));
-                RegisterShapeSlot("Blade_Heavy", 6.40f * s2, new Vector3(-0.82f * s, -0.05f * s, 0f));
+                RegisterShapeSlot("Blade_Block1",     5.00f * s2, new Vector3(-0.66f * s, -0.10f * s, 0f));
+                RegisterShapeSlot("Blade_Block2",     3.85f * s2, new Vector3(-0.54f * s, -0.08f * s, 0f));
+                RegisterShapeSlot("Blade_Shuttle",    4.50f * s2, new Vector3(-0.62f * s, -0.12f * s, 0f));
+                RegisterShapeSlot("Blade_Heavy",      6.40f * s2, new Vector3(-0.82f * s, -0.05f * s, 0f));
+                RegisterShapeSlot("Blade_WideCanard", 4.25f * s2, new Vector3(-1.05f * s, -0.10f * s, 0f));
+                RegisterShapeSlot("Blade_Rect",       4.70f * s2, new Vector3(-0.77f * s,  0.00f,     0f));
+                RegisterShapeSlot("Blade_Trapezoid",  4.50f * s2, new Vector3(-0.71f * s,  0.00f,     0f));
             }
             else
             {
-                RegisterShapeSlot("Blade_Block1", 9.60f * s2, new Vector3(-1.02f * s, -0.15f * s, 0f));
-                RegisterShapeSlot("Blade_Block2", 8.40f * s2, new Vector3(-0.92f * s, -0.14f * s, 0f));
-                RegisterShapeSlot("Blade_Shuttle", 10.40f * s2, new Vector3(-1.08f * s, -0.18f * s, 0f));
-                RegisterShapeSlot("Blade_Heavy", 12.60f * s2, new Vector3(-1.26f * s, -0.08f * s, 0f));
+                RegisterShapeSlot("Blade_Block1",     9.60f * s2, new Vector3(-1.02f * s, -0.15f * s, 0f));
+                RegisterShapeSlot("Blade_Block2",     8.40f * s2, new Vector3(-0.92f * s, -0.14f * s, 0f));
+                RegisterShapeSlot("Blade_Shuttle",   10.40f * s2, new Vector3(-1.08f * s, -0.18f * s, 0f));
+                RegisterShapeSlot("Blade_Heavy",     12.60f * s2, new Vector3(-1.26f * s, -0.08f * s, 0f));
+                RegisterShapeSlot("Blade_Rect",      10.05f * s2, new Vector3(-1.11f * s,  0.00f,     0f));
+                RegisterShapeSlot("Blade_Trapezoid",  9.45f * s2, new Vector3(-1.03f * s,  0.00f,     0f));
             }
         }
 

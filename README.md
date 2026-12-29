@@ -2,7 +2,7 @@
 
 <h1>StarshipFlaps</h1>
 
-<p>Ten Starship-style skydiver aerodynamic flaps from 2.5 m to 9.0 m RSS class for Kerbal Space Program 1.12.5 with a physics-Jacobian four-flap mixer, directional reentry TPS, and four switchable planform shapes.</p>
+<p>Ten Starship-style skydiver aerodynamic flaps from 2.5 m to 9.0 m RSS class for Kerbal Space Program 1.12.5 with a physics-Jacobian four-flap mixer, directional reentry TPS, and switchable Starship, wide-canard, and symmetric horizontal/vertical planform shapes.</p>
 
 <p>
   <img src="https://img.shields.io/badge/KSP-1.12.5-0f172a?style=flat-square" alt="KSP 1.12.5">
@@ -29,17 +29,17 @@
 
 Stock KSP control surfaces pivot around their chord axis and stall only for airplane flight. Belly-flop descent requires hinged body flaps that fold leeward from `0 deg` to `88 deg` to shift the center of pressure and generate differential drag torque across pitch, roll, and yaw.
 
-StarshipFlaps adds five forward and five aft flap sizes covering `2.5 m`, `3.75 m`, `5.0 m`, `7.5 m`, and `9.0 m` RSS hulls. Every part switches between four aerodynamic planform profiles and seven ReStock-matched paint or thermal-protection finishes using two shared `.mu` models with `1,130` to `1,322` active triangles, two box colliders, zero mesh colliders, and ten DDS textures totaling `12.17 MiB` VRAM. `ModuleStarshipFlap` evaluates stock aerodynamic curves directly against each blade's rotated normal and shifting center of pressure, computes a real-time two-branch physics-Jacobian mixer for four-flap pitch, roll, and diagonal X-mixed yaw, and reports live `ITorqueProvider` authority so Stock SAS and MechJeb2 Smart A.S.S. fly belly-flop descents without oscillation.
+StarshipFlaps adds five forward and five aft flap sizes covering `2.5 m`, `3.75 m`, `5.0 m`, `7.5 m`, and `9.0 m` RSS hulls. Forward flaps switch between seven aerodynamic planform profiles (including a short-root, wide-wingspan canard and symmetric rectangular/trapezoid profiles for horizontal or vertical mounting) and aft flaps switch between six profiles, paired with seven ReStock-matched paint or thermal-protection finishes using two shared `.mu` models with `1,130` to `1,322` active triangles, two box colliders, zero mesh colliders, and ten DDS textures totaling `12.17 MiB` VRAM. `ModuleStarshipFlap` evaluates stock aerodynamic curves directly against each blade's rotated normal and shifting center of pressure, computes a real-time two-branch physics-Jacobian mixer for four-flap pitch, roll, and diagonal X-mixed yaw, and reports live `ITorqueProvider` authority so Stock SAS and MechJeb2 Smart A.S.S. fly belly-flop descents without oscillation.
 
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="docs/renders/01-Forward-Shapes-Lineup.png" alt="Forward flap shapes lineup across Block 1, Block 2, Shuttle, and Heavy" width="100%">
-      <br><sub>Four forward flap profiles</sub>
+      <img src="docs/renders/01-Forward-Shapes-Lineup.png" alt="Forward flap shapes lineup across Block 1, Block 2, Shuttle, Heavy, Wide Canard, Rectangular, and Symmetric Trapezoid" width="100%">
+      <br><sub>Seven forward flap profiles</sub>
     </td>
     <td align="center" width="33%">
-      <img src="docs/renders/02-Aft-Shapes-Lineup.png" alt="Aft flap shapes lineup across Block 1, Block 2, Shuttle, and Heavy" width="100%">
-      <br><sub>Four aft flap profiles</sub>
+      <img src="docs/renders/02-Aft-Shapes-Lineup.png" alt="Aft flap shapes lineup across Block 1, Block 2, Shuttle, Heavy, Rectangular, and Symmetric Trapezoid" width="100%">
+      <br><sub>Six aft flap profiles</sub>
     </td>
     <td align="center" width="33%">
       <img src="docs/renders/03-Finishes-Comparison.png" alt="Seven StarshipFlaps paint and thermal protection tile finishes" width="100%">
@@ -74,9 +74,9 @@ All ten parts live under `Aero`, attach radially (`attachRules = 0,1,0,0,1`), di
 | `sf-aft-75` | SF-75 Aft Aero Flap | `7.5 m` | `1.50x` | `heavyAerodynamics` | `16.65 m^2` | `1.800 t` | `8,780` | `1.688` |
 | `sf-aft-9` | SF-90 Aft Aero Flap | `9.0 m` RSS | `1.80x` | `heavyAerodynamics` | `23.98 m^2` | `2.592 t` | `12,640` | `2.430` |
 
-### Four switchable planform shapes (`flapShape`)
+### Switchable planform shapes (`flapShape`)
 
-Dimensions below list the `5.0 m` `scale = 1.0` class; all other sizes scale area by `scale^2`.
+Dimensions below list the `5.0 m` `scale = 1.0` class; all other sizes scale area by `scale^2`. `Rect` and `Trapezoid` are longitudinally mirror-symmetric with double-bevel RCC edges and `CoP_y = 0`, allowing clean horizontal (body flap / airbrake) or vertical (fin / side flap) mounting.
 
 | Shape | Forward root x reach and area | Forward mass / cost | Aft root x reach and area | Aft mass / cost |
 |---|---|---|---|---|
@@ -84,6 +84,9 @@ Dimensions below list the `5.0 m` `scale = 1.0` class; all other sizes scale are
 | `Block2` | `2.90 x 1.32 m`, `2.75 m^2` | `-22%` / `-18%` | `4.35 x 2.20 m`, `6.35 m^2` | `-13%` / `-10%` |
 | `Shuttle` | `3.10 x 1.55 m`, `3.40 m^2` | `-8%` / `+5%` | `4.70 x 2.55 m`, `8.10 m^2` | `+8%` / `+10%` |
 | `Heavy` | `3.70 x 1.90 m`, `5.10 m^2` | `+28%` / `+24%` | `4.85 x 2.85 m`, `9.80 m^2` | `+28%` / `+25%` |
+| `WideCanard` | `1.95 x 2.45 m`, `3.20 m^2` | `-12%` / `+4%` | *(Forward only)* | — |
+| `Rect` | `2.60 x 1.65 m`, `3.55 m^2` | `-5%` / `-6%` | `3.80 x 2.35 m`, `7.75 m^2` | `+4%` / `-4%` |
+| `Trapezoid` | `3.10 x 1.70 m`, `3.45 m^2` | `-8%` / `-4%` | `4.40 x 2.45 m`, `7.30 m^2` | `-2%` / `-2%` |
 
 ### Seven switchable finishes and TPS protection (`flapFinish`)
 

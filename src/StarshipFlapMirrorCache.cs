@@ -12,8 +12,8 @@ namespace StarshipFlaps
     /// </summary>
     internal static class StarshipFlapMirrorCache
     {
-        private static readonly Dictionary<int, Mesh> Cache = new Dictionary<int, Mesh>(16);
-        private static readonly Dictionary<int, Mesh> MirroredToOriginal = new Dictionary<int, Mesh>(16);
+        private static readonly Dictionary<int, Mesh> Cache = new Dictionary<int, Mesh>(32);
+        private static readonly Dictionary<int, Mesh> MirroredToOriginal = new Dictionary<int, Mesh>(32);
 
         /// <summary>
         /// If <paramref name="mesh"/> is a cached Z-mirrored clone, returns its unmodified original
