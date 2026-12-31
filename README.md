@@ -2,7 +2,7 @@
 
 <h1>StarshipFlaps</h1>
 
-<p>Ten Starship-style skydiver aerodynamic flaps from 2.5 m to 9.0 m RSS class for Kerbal Space Program 1.12.5 with a physics-Jacobian four-flap mixer, directional reentry TPS, and switchable Starship, wide-canard, and symmetric horizontal/vertical planform shapes.</p>
+<p>Fifteen Starship, OPT, and Space Shuttle-style articulated aerodynamic flaps and dual-axis hinged wings from 2.5 m to 9.0 m RSS class for Kerbal Space Program 1.12.5 with a physics-Jacobian mixer, directional reentry TPS, and switchable planform shapes.</p>
 
 <p>
   <img src="https://img.shields.io/badge/KSP-1.12.5-0f172a?style=flat-square" alt="KSP 1.12.5">
@@ -29,19 +29,23 @@
 
 Stock KSP control surfaces pivot around their chord axis and stall only for airplane flight. Belly-flop descent requires hinged body flaps that fold leeward from `0 deg` to `88 deg` to shift the center of pressure and generate differential drag torque across pitch, roll, and yaw.
 
-StarshipFlaps adds five forward and five aft flap sizes covering `2.5 m`, `3.75 m`, `5.0 m`, `7.5 m`, and `9.0 m` RSS hulls. Forward flaps switch between seven aerodynamic planform profiles (including a short-root, wide-wingspan canard and symmetric rectangular/trapezoid profiles for horizontal or vertical mounting) and aft flaps switch between six profiles, paired with seven ReStock-matched paint or thermal-protection finishes using two shared `.mu` models with `1,130` to `1,322` active triangles, two box colliders, zero mesh colliders, and ten DDS textures totaling `12.17 MiB` VRAM. `ModuleStarshipFlap` evaluates stock aerodynamic curves directly against each blade's rotated normal and shifting center of pressure, computes a real-time two-branch physics-Jacobian mixer for four-flap pitch, roll, and diagonal X-mixed yaw, and reports live `ITorqueProvider` authority so Stock SAS and MechJeb2 Smart A.S.S. fly belly-flop descents without oscillation.
+StarshipFlaps adds five forward flaps, five aft flaps, and five dual-axis hybrid hinged wings with integrated trailing-edge elevons covering `2.5 m`, `3.75 m`, `5.0 m`, `7.5 m`, and `9.0 m` RSS hulls. Forward flaps switch between seven profiles (including a short-root, wide-wingspan canard and symmetric rectangular/trapezoid profiles for horizontal or vertical mounting), aft flaps switch between six profiles, and hybrid wings switch between five OPT, Space Shuttle double-delta, and clipped swept-trailing-edge silhouettes with articulated `±35 deg` recessed elevons. All fifteen parts share seven ReStock/OPT-matched paint and HRSI thermal-protection finishes across three `.mu` models and ten DDS textures totaling `12.17 MiB` VRAM (zero mesh colliders). `ModuleStarshipFlap` and `ModuleStarshipWingFlap` evaluate real-time rotated 3D blade & elevon forces (blending high-L/D subsonic airfoil glide with Modified Newtonian belly-flop physics), compute a real-time physics-Jacobian mixer for pitch, roll, and yaw, and report live `ITorqueProvider` authority to Stock SAS, MechJeb2 Smart A.S.S., and `StarshipFlapGnc`.
 
 <table>
   <tr>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <img src="docs/renders/01-Forward-Shapes-Lineup.png" alt="Forward flap shapes lineup across Block 1, Block 2, Shuttle, Heavy, Wide Canard, Rectangular, and Symmetric Trapezoid" width="100%">
       <br><sub>Seven forward flap profiles</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
       <img src="docs/renders/02-Aft-Shapes-Lineup.png" alt="Aft flap shapes lineup across Block 1, Block 2, Shuttle, Heavy, Rectangular, and Symmetric Trapezoid" width="100%">
       <br><sub>Six aft flap profiles</sub>
     </td>
-    <td align="center" width="33%">
+    <td align="center" width="25%">
+      <img src="docs/renders/08-Hybrid-Wings-Lineup.png" alt="Dual-axis hybrid hinged wings across Shuttle Double-Delta, OPT Type-B, OPT Type-A Strake, and OPT Type-C Cruiser" width="100%">
+      <br><sub>Five OPT/Shuttle hybrid wings + elevons</sub>
+    </td>
+    <td align="center" width="25%">
       <img src="docs/renders/03-Finishes-Comparison.png" alt="Seven StarshipFlaps paint and thermal protection tile finishes" width="100%">
       <br><sub>Seven finishes including three HRSI TPS tiles</sub>
     </td>
@@ -73,6 +77,11 @@ All ten parts live under `Aero`, attach radially (`attachRules = 0,1,0,0,1`), di
 | `sf-aft-5` | SF-50 Aft Aero Flap | `5.0 m` | `1.00x` | `hypersonicFlight` | `7.40 m^2` | `0.800 t` | `3,900` | `0.750` |
 | `sf-aft-75` | SF-75 Aft Aero Flap | `7.5 m` | `1.50x` | `heavyAerodynamics` | `16.65 m^2` | `1.800 t` | `8,780` | `1.688` |
 | `sf-aft-9` | SF-90 Aft Aero Flap | `9.0 m` RSS | `1.80x` | `heavyAerodynamics` | `23.98 m^2` | `2.592 t` | `12,640` | `2.430` |
+| `sf-wing-25` | SF-25 Hybrid Hinged Wing | `2.5 m` / Mk2 | `0.50x` | `supersonicFlight` | `4.04 m^2` | `0.463 t` | `1,950` | `0.275` |
+| `sf-wing-375` | SF-37 Hybrid Hinged Wing | `3.75 m` / Mk3 / OPT-J | `0.75x` | `highAltitudeFlight` | `9.08 m^2` | `1.041 t` | `4,390` | `0.619` |
+| `sf-wing-5` | SF-50 Hybrid Hinged Wing | `5.0 m` / OPT-K | `1.00x` | `hypersonicFlight` | `16.15 m^2` | `1.850 t` | `7,800` | `1.100` |
+| `sf-wing-75` | SF-75 Hybrid Hinged Wing | `7.5 m` Heavy | `1.50x` | `heavyAerodynamics` | `36.34 m^2` | `4.163 t` | `17,550` | `2.475` |
+| `sf-wing-9` | SF-90 Hybrid Hinged Wing | `9.0 m` RSS | `1.80x` | `heavyAerodynamics` | `52.33 m^2` | `5.994 t` | `25,270` | `3.564` |
 
 ### Switchable planform shapes (`flapShape`)
 
@@ -87,6 +96,16 @@ Dimensions below list the `5.0 m` `scale = 1.0` class; all other sizes scale are
 | `WideCanard` | `1.95 x 2.45 m`, `3.20 m^2` | `-12%` / `+4%` | *(Forward only)* | — |
 | `Rect` | `2.60 x 1.65 m`, `3.55 m^2` | `-5%` / `-6%` | `3.80 x 2.35 m`, `7.75 m^2` | `+4%` / `-4%` |
 | `Trapezoid` | `3.10 x 1.70 m`, `3.45 m^2` | `-8%` / `-4%` | `4.40 x 2.45 m`, `7.30 m^2` | `-2%` / `-2%` |
+
+#### Dual-axis Hybrid Hinged Wing profiles (`sf-wing-*`, `5.0 m` reference class)
+
+| Shape | Root x Reach | Main Wing + Elevon Area (calibrated) | Mass / Cost | Inspiration |
+|---|---|---:|---|---|
+| `ShuttleDelta` | `6.80 x 4.10 m` | `12.70 + 3.45 = 16.15 m^2` | Baseline | Space Shuttle double-delta + full-span recessed elevon |
+| `OptDelta` | `6.40 x 4.50 m` | `14.90 + 3.25 = 18.15 m^2` | `+10%` / `+12%` | OPT Type-B swept wing with recessed elevon bay |
+| `OptStrake` | `6.60 x 2.95 m` | `9.80 + 1.85 = 11.65 m^2` | `-24%` / `-18%` | OPT Type-A high-speed clipped strake-delta |
+| `OptCruiser` | `7.20 x 5.30 m` | `18.40 + 4.40 = 22.80 m^2` | `+34%` / `+32%` | OPT Type-C heavy cranked LERX orbital glider |
+| `StarClip` | `6.40 x 3.15 m` | `12.25 + 1.45 = 13.70 m^2` | `-14%` / `-10%` | Clipped vertical-tip delta with 14° forward-swept trailing edge & parallel angled elevon |
 
 ### Seven switchable finishes and TPS protection (`flapFinish`)
 

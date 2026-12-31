@@ -371,11 +371,12 @@ namespace StarshipFlaps
                 if (qReq.x * qReq.x + qReq.y * qReq.y + qReq.z * qReq.z + qReq.w * qReq.w < 0.5f)
                     return false;
 
-                // Verified from MechJebModuleAttitudeController.Drive():
-                // - When useSAS == false: RequestedAttitude has +Z=Nose, +Y=Dorsal -> convert to RefT (+Y=Nose, +Z=Belly) via Euler(-90,0,0)
-                // - When useSAS == true: MechJeb already multiplied by Euler(+90,0,0), so RequestedAttitude is directly in RefT frame!
+                // Verified directly from decompiled MechJebModuleAttitudeController.Drive():
+                // - When useSAS == false: RequestedAttitude has +Z=Nose, +Y=Dorsal -> convert to KSP ReferenceTransform
+                //   (+Y=Nose, +Z=Belly=-Dorsal) by multiplying on the right by Euler(+90, 0, 0), identical to MechJeb's own SAS branch!
+                // - When useSAS == true: MechJeb already multiplied by Euler(+90, 0, 0), so RequestedAttitude is directly in RefT frame.
                 bool useSas = s_fAttUseSas != null && (bool)s_fAttUseSas.GetValue(_mjAttitude);
-                qTargetRef = useSas ? qReq : (qReq * Quaternion.Euler(-90f, 0f, 0f));
+                qTargetRef = useSas ? qReq : (qReq * Quaternion.Euler(90f, 0f, 0f));
 
                 if (s_pAttAxisCtrl != null)
                 {
@@ -414,11 +415,12 @@ namespace StarshipFlaps
                 if (s_tMjCore == null || tAtt == null) { s_tMjCore = null; return; }
 
                 const BindingFlags pub = BindingFlags.Public | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
+                const BindingFlags anyInst = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.FlattenHierarchy;
                 s_fCoreAttitude = s_tMjCore.GetField("Attitude", pub);
                 s_pAttEnabled = tAtt.GetProperty("Enabled", pub);
                 s_pAttReq = tAtt.GetProperty("RequestedAttitude", pub);
                 s_pAttAxisCtrl = tAtt.GetProperty("AxisControl", pub);
-                s_fAttUseSas = tAtt.GetField("useSAS", pub);
+                s_fAttUseSas = tAtt.GetField("useSAS", anyInst);
             }
             catch
             {
